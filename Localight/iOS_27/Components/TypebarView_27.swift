@@ -15,6 +15,7 @@ struct TypebarView_27: View {
     @Bindable var vm: ChatViewModel_27
     @State private var selectedPhotoItems: [PhotosPickerItem] = []
     @State private var attachmentImportID = UUID()
+    @State private var showsAttachmentImportError = false
     
     var body: some View {
         VStack(spacing: 6) {
@@ -80,6 +81,11 @@ struct TypebarView_27: View {
         .task(id: selectedPhotoItems) {
             await loadSelectedPhoto()
         }
+        .alert("Couldn’t attach photo", isPresented: $showsAttachmentImportError) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("No photo is attached. Try selecting the photo again or choose a different one.")
+        }
     }
     
     private func loadSelectedPhoto() async {
@@ -96,23 +102,22 @@ struct TypebarView_27: View {
         let data = try? await item.loadTransferable(type: Data.self)
         // A cancelled import may finish after a newer import of the same photo.
         guard attachmentImportID == importID else { return }
-        guard let data,
-              !Task.isCancelled,
-              item == selectedPhotoItems.last else {
-            if item == selectedPhotoItems.last {
-                vm.isLoadingAttachment = false
-            }
+        guard item == selectedPhotoItems.last else { return }
+        defer { vm.isLoadingAttachment = false }
+        guard !Task.isCancelled else { return }
+
+        guard let data, vm.attachImageData(data) else {
+            selectedPhotoItems = []
+            showsAttachmentImportError = true
             return
         }
-        
-        vm.attachImageData(data)
-        vm.isLoadingAttachment = false
     }
     
     /// An attachment never substitutes for a prompt: sending always requires text,
     /// so an image can only be sent together with a question about it.
     private var canSend: Bool {
         !vm.isLoadingAttachment
+        && !showsAttachmentImportError
         && !vm.inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 }
@@ -127,7 +132,7 @@ struct TypebarView_27: View {
     let vm = ChatViewModel_27()
     vm.inputText = "What can you see?"
     if let data = UIImage(named: "Portrait")?.pngData() {
-        vm.attachImageData(data)
+        _ = vm.attachImageData(data)
     }
     
     return TypebarView_27(vm: vm)
