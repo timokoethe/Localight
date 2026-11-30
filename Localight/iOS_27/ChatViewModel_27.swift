@@ -128,8 +128,12 @@ import UIKit
         resetSession()
     }
     
-    func attachImageData(_ data: Data) {
-        attachedImage = UIImage(data: data)
+    func attachImageData(_ data: Data) -> Bool {
+        guard let image = UIImage(data: data), image.cgImage != nil else {
+            return false
+        }
+        attachedImage = image
+        return true
     }
     
     func removeAttachment() {
